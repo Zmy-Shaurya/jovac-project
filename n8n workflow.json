@@ -1,0 +1,400 @@
+{
+  "name": "Clinical Triage (Form → Gemini → Docs)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "triage-trigger",
+        "options": {}
+      },
+      "id": "15ac68ba-4197-4ad4-9244-d2e5308bd9a3",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        96
+      ],
+      "webhookId": "c6deceb2-de5d-4931-965d-70d295c93f93"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.1-flash-lite",
+          "mode": "list",
+          "cachedResultName": "models/gemini-3.1-flash-lite"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a clinical triage assistant.\nExtract the following information from the patient's input.\nReturn ONLY valid JSON that strictly matches the required schema. Do not include markdown formatting like ```json in the output, just the raw JSON object.\n\nRequired Fields:\n- patientName (string)\n- chiefComplaint (string)\n- duration (string)\n- severity (string)\n- medication (string)\n- allergies (string)\n- likelySpecialty (string)\n- urgency (string)\n- summary (string)\n\nRaw Patient Data:\n{{ JSON.stringify($item(\"0\").$node[\"Webhook\"].json[\"body\"]) }}\n"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {
+          "maxOutputTokens": 2048,
+          "temperature": 0
+        }
+      },
+      "id": "13382cc4-00ec-4115-89a6-3ce90a0e946f",
+      "name": "Gemini Extract",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        96
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "EK4gdrUdBJgY5yhr",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "let aiResponse = \"\";\n\n// 1. Hunt inside the exact structure you just showed me\nif ($json.content && $json.content.parts && $json.content.parts[0]) {\n  aiResponse = $json.content.parts[0].text;\n}\n// 2. Failsafes\nelse if ($json.candidates && $json.candidates[0] && $json.candidates[0].content && $json.candidates[0].content.parts) {\n  aiResponse = $json.candidates[0].content.parts[0].text;\n} \nelse if ($json.text) { aiResponse = $json.text; }\nelse if ($json.message) { aiResponse = $json.message.content || $json.message; }\n\nif (!aiResponse || typeof aiResponse !== 'string') {\n  throw new Error(\"Could not find the text! Raw data: \" + JSON.stringify($json));\n}\n\naiResponse = aiResponse.replace(/```json/gi, '').replace(/```/gi, '').trim();\n\nreturn JSON.parse(aiResponse);\n"
+      },
+      "id": "52e5f510-e2d0-421e-bcaa-8bbc2fee9cff",
+      "name": "Parse Extraction",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.1-flash-lite",
+          "mode": "list",
+          "cachedResultName": "models/gemini-3.1-flash-lite"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a clinical triage validation assistant.\nReview the extracted patient triage JSON below. Decide whether a human nurse must review this case before it proceeds automatically.\nFlag for review (needsReview: true) if urgency is high/critical, if there are red-flag symptoms, if key fields are missing or ambiguous, or if anything is unsafe to automate.\nReturn ONLY valid JSON, no markdown, in the form: {\"needsReview\": true|false, \"reason\": \"short explanation\"}.\nExtracted Patient JSON:\n{{ JSON.stringify($json) }}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {
+          "maxOutputTokens": 512,
+          "temperature": 0
+        }
+      },
+      "id": "a8a81ce8-41a9-436e-a0e5-3ed1b49adcf9",
+      "name": "Gemini Validate",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        96
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "EK4gdrUdBJgY5yhr",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "let aiResponse = \"\";\n\n// 1. Hunt inside the exact structure you just showed me\nif ($json.content && $json.content.parts && $json.content.parts[0]) {\n  aiResponse = $json.content.parts[0].text;\n}\n// 2. Failsafes\nelse if ($json.candidates && $json.candidates[0] && $json.candidates[0].content && $json.candidates[0].content.parts) {\n  aiResponse = $json.candidates[0].content.parts[0].text;\n} \nelse if ($json.text) { aiResponse = $json.text; }\nelse if ($json.message) { aiResponse = $json.message.content || $json.message; }\n\nif (!aiResponse || typeof aiResponse !== 'string') {\n  throw new Error(\"Could not find the text! Raw data: \" + JSON.stringify($json));\n}\n\naiResponse = aiResponse.replace(/```json/gi, '').replace(/```/gi, '').trim();\n\nreturn JSON.parse(aiResponse);\n"
+      },
+      "id": "6165144e-d065-442a-a61b-c8722a94d996",
+      "name": "Parse Validation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "needsReview",
+              "leftValue": "={{ $item(\"0\").$node[\"Parse Validation\"].json[\"needsReview\"] }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c215a6a8-ca47-4729-8694-ec54815f6c8e",
+      "name": "Needs Review?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1120,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.1-flash-lite",
+          "mode": "list",
+          "cachedResultName": "models/gemini-3.1-flash-lite"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a clinical assistant tasked with writing a doctor-facing summary.\nUsing ONLY the extracted JSON data provided, create a concise, professional doctor brief.\nDo not make any assumptions or add information not present in the provided JSON.\n\nhere is the Json data that u need to use:\n{{ $item(\"\").$node[\"Parse Extraction\"].json }}\n\n----------------------------------------\nFormat the output clearly as follows:\nPatient: [Name]\nChief Complaint: [Complaint]\nDuration: [Duration]\nSeverity: [Severity]\nMedication: [Medication]\nAllergies: [Allergies]\nLikely Specialty: [Specialty]\nUrgency: [Urgency]\nSummary:\n[Write a 1-2 sentence professional clinical summary based on the above]\n"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "maxOutputTokens": 2048,
+          "temperature": 0.3
+        }
+      },
+      "id": "4053a614-2dcb-4e20-bb7a-51b9c3ebecdd",
+      "name": "Gemini Doctor Brief",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        240
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "EK4gdrUdBJgY5yhr",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://coroj-2405-201-6013-502c-90c3-ded3-5544-d7db.run.pinggy-free.link/api/patients",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Bypass-Tunnel-Reminder",
+              "value": "true"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "patientName",
+              "value": "={{ $('Parse Extraction').item.json.patientName }}"
+            },
+            {
+              "name": "urgency",
+              "value": "={{ $('Parse Extraction').item.json.urgency }}"
+            },
+            {
+              "name": "needsReview",
+              "value": "true"
+            },
+            {
+              "name": "missing",
+              "value": "={{ $('Parse Validation').item.json.missing }}"
+            },
+            {
+              "name": "contradictions",
+              "value": "={{ $('Parse Validation').item.json.contradictions }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1376,
+        48
+      ],
+      "id": "aa8ace88-4b75-4a48-ae00-1063c0c3d8b2",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://coroj-2405-201-6013-502c-90c3-ded3-5544-d7db.run.pinggy-free.link/api/patients",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Bypass-Tunnel-Reminder",
+              "value": "true"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"patientName\": \"{{ $('Gemini Extract').item.json.patientName }}\",\n  \"urgency\": \"{{ $('Gemini Extract').item.json.urgency }}\",\n  \"needsReview\": false,\n  \"chiefComplaint\": \"{{ $('Gemini Extract').item.json.chiefComplaint }}\",\n  \"duration\": \"{{ $('Gemini Extract').item.json.duration }}\",\n  \"severity\": \"{{ $('Gemini Extract').item.json.severity }}\",\n  \"medication\": \"{{ $('Gemini Extract').item.json.medication }}\",\n  \"allergies\": \"{{ $('Gemini Extract').item.json.allergies }}\",\n  \"likelySpecialty\": \"{{ $('Gemini Extract').item.json.likelySpecialty }}\",\n  \"summary\": \"{{ $json.text }}\" \n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1696,
+        240
+      ],
+      "id": "7cd619b0-a513-400b-acbc-05369481a84e",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "folderId": "13VlFx6FA3tPRh5zNERSAbCDZvu7WqRP9",
+        "title": "=Doctor Brief - {{ $('Gemini Extract').item.json.patientName }}"
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1904,
+        240
+      ],
+      "id": "78a734ed-3dc6-4100-a01a-8b95952645e2",
+      "name": "Create a document",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "2lrlq4jUfX4qJXJQ",
+          "name": "Google Docs account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Gemini Extract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Extract": {
+      "main": [
+        [
+          {
+            "node": "Parse Extraction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Extraction": {
+      "main": [
+        [
+          {
+            "node": "Gemini Validate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Validate": {
+      "main": [
+        [
+          {
+            "node": "Parse Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Validation": {
+      "main": [
+        [
+          {
+            "node": "Needs Review?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Review?": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini Doctor Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Doctor Brief": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Create a document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "0847e461-c682-49c9-8910-6b71d8dff5d1",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2e0d222361f5bb42eb15aca6a00f8a63034d657901cc119a51c3b74632ba141a"
+  },
+  "nodeGroups": [],
+  "id": "9IkKk1e8cJr01011",
+  "tags": []
+}
